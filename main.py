@@ -1,7 +1,12 @@
+import asyncio
+import random
+import sys
+
 import pygame
 from pygame import mixer
 from pygame.locals import *
-import random
+
+running_in_browser = sys.platform == 'emscripten'
 
 pygame.mixer.pre_init(44100, -16, 2, 512)
 mixer.init()
@@ -49,7 +54,7 @@ white = (255, 255, 255)
 
 #load image
 bg = pygame.image.load("img/bdbg1.png")
-bg = pygame.transform.scale(bg, (screen_width, screen_height))
+bg = pygame.transform.scale(bg, (screen_width, screen_height)).convert()
 
 def draw_bg():
     screen.blit(bg, (0, 0))
@@ -240,84 +245,97 @@ def draw_buttons():
 game_active = False
 run = True
 
-while run:
-    clock.tick(fps)
+async def main():
+    global countdown, game_active, game_over, last_alien_shot, last_count, run, score, spaceship
 
-    # Draw background
-    draw_bg()
-
-    if not game_active:  # If the game is not active, show the "GET READY" screen
-        if countdown > 0:
-            draw_text('GET READY!', font40, white, int(screen_width / 2 - 110), int(screen_height / 2 + 50))
-            draw_text(str(countdown), font40, white, int(screen_width / 2 - 10), int(screen_height / 2 + 100))
-            count_timer = pygame.time.get_ticks()
-            if count_timer - last_count > 1000:
-                countdown -= 1
-                last_count = count_timer
+    while run:
+        if running_in_browser:
+            await asyncio.sleep(1 / fps)  # let the browser draw the frame
         else:
+            clock.tick(fps)
+
+        # Draw background
+        draw_bg()
+
+        if not game_active:  # If the game is not active, show the "GET READY" screen
+            if countdown > 0:
+                draw_text('GET READY!', font40, white, int(screen_width / 2 - 110), int(screen_height / 2 + 50))
+                draw_text(str(countdown), font40, white, int(screen_width / 2 - 10), int(screen_height / 2 + 100))
+                count_timer = pygame.time.get_ticks()
+                if count_timer - last_count > 1000:
+                    countdown -= 1
+                    last_count = count_timer
+            else:
+                game_active = True  # Start the game when countdown ends
+
+        if game_active:  # If the game is active
+            # Create random alien bullets
+            time_now = pygame.time.get_ticks()
+            if time_now - last_alien_shot > alien_cooldown and len(alien_bullet_group) < 5 and len(alien_group) > 0:
+                attacking_alien = random.choice(alien_group.sprites())
+                alien_bullet = Alien_Bullets(attacking_alien.rect.centerx, attacking_alien.rect.bottom)
+                alien_bullet_group.add(alien_bullet)
+                last_alien_shot = time_now
+
+            # Check if all the aliens have been killed
+            if len(alien_group) == 0:
+                game_over = 1
+
+            if game_over == 0:
+                # Update spaceship
+                game_over = spaceship.update()
+
+                # Update sprite groups
+                bullet_group.update()
+                alien_group.update()
+                alien_bullet_group.update()
+            else:
+                if game_over == -1:
+                    draw_text('GAME OVER!', font40, white, int(screen_width / 2 - 100), int(screen_height / 2 + 50))
+                if game_over == 1:
+                    draw_text('YOU WIN!', font40, white, int(screen_width / 2 - 100), int(screen_height / 2 + 50))
+
+        # Draw buttons
+        restart_button, exit_button = draw_buttons()
+        mouse_pos = pygame.mouse.get_pos()
+        mouse_click = pygame.mouse.get_pressed()
+
+        # Check for button clicks
+        if restart_button.collidepoint(mouse_pos) and mouse_click[0] == 1:
+            # Restart the game with a clean board and a fresh spaceship
             game_active = True
-            create_aliens()  # Start the game when countdown ends
+            game_over = 0
+            score = 0
+            for group in (spaceship_group, bullet_group, alien_group, alien_bullet_group, explosion_group):
+                group.empty()
+            create_aliens()
+            spaceship = Spaceship(int(screen_width / 2), screen_height - 100, 3)
+            spaceship_group.add(spaceship)
 
-    if game_active:  # If the game is active
-        # Create random alien bullets
-        time_now = pygame.time.get_ticks()
-        if time_now - last_alien_shot > alien_cooldown and len(alien_bullet_group) < 5 and len(alien_group) > 0:
-            attacking_alien = random.choice(alien_group.sprites())
-            alien_bullet = Alien_Bullets(attacking_alien.rect.centerx, attacking_alien.rect.bottom)
-            alien_bullet_group.add(alien_bullet)
-            last_alien_shot = time_now
-
-        # Check if all the aliens have been killed
-        if len(alien_group) == 0:
-            game_over = 1
-
-        if game_over == 0:
-            # Update spaceship
-            game_over = spaceship.update()
-
-            # Update sprite groups
-            bullet_group.update()
-            alien_group.update()
-            alien_bullet_group.update()
-        else:
-            if game_over == -1:
-                draw_text('GAME OVER!', font40, white, int(screen_width / 2 - 100), int(screen_height / 2 + 50))
-            if game_over == 1:
-                draw_text('YOU WIN!', font40, white, int(screen_width / 2 - 100), int(screen_height / 2 + 50))
-
-    # Draw buttons
-    restart_button, exit_button = draw_buttons()
-    mouse_pos = pygame.mouse.get_pos()
-    mouse_click = pygame.mouse.get_pressed()
-
-    # Check for button clicks
-    if restart_button.collidepoint(mouse_pos) and mouse_click[0] == 1:
-        # Restart the game
-        game_active = True
-        countdown = 5
-        game_over = 0
-        score = 0
-        create_aliens()
-        spaceship.health_remaining = spaceship.health_start
-
-    if exit_button.collidepoint(mouse_pos) and mouse_click[0] == 1:
-        run = False
-
-    # Update explosion group
-    explosion_group.update()
-
-    # Draw sprite groups
-    spaceship_group.draw(screen)
-    bullet_group.draw(screen)
-    alien_group.draw(screen)
-    alien_bullet_group.draw(screen)
-    explosion_group.draw(screen)
-
-    # Event handlers
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
+        if exit_button.collidepoint(mouse_pos) and mouse_click[0] == 1:
             run = False
 
-    pygame.display.update()
+        # Update explosion group
+        explosion_group.update()
 
-pygame.quit()
+        # Draw sprite groups
+        spaceship_group.draw(screen)
+        bullet_group.draw(screen)
+        alien_group.draw(screen)
+        alien_bullet_group.draw(screen)
+        explosion_group.draw(screen)
+
+        # Event handlers
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                run = False
+
+        pygame.display.update()
+
+    pygame.quit()
+
+
+if running_in_browser:
+    asyncio.ensure_future(main())
+else:
+    asyncio.run(main())

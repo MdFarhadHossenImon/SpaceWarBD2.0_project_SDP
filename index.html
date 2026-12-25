@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpaceWar BD 2.0</title>
+  <meta name="description" content="Arcade space shooter made with Python and Pygame, playable in the browser.">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: #0b1020;
+      color: #e8ecf8;
+      font-family: system-ui, sans-serif;
+    }
+    #stage { position: relative; width: min(100vw, calc((100vh - 110px) * 16 / 9)); aspect-ratio: 16 / 9; }
+    canvas { width: 100% !important; height: 100% !important; display: block; background: #000; }
+    #overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 16px;
+      text-align: center;
+      background: rgba(11, 16, 32, 0.85);
+    }
+    #overlay h1 { margin: 0; }
+    #overlay[hidden] { display: none; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 22px;
+      font: inherit;
+      font-weight: 600;
+      color: #fff;
+      background: #00875a;
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+    }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    #controls { display: flex; gap: 12px; }
+    #controls button { background: #24304f; }
+    p { margin: 0; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="canvas" tabindex="0" width="1920" height="1080"></canvas>
+    <div id="overlay">
+      <h1>SpaceWar BD 2.0</h1>
+      <p id="status">Move with the left and right arrow keys. Shoot with the space bar.</p>
+      <button id="play">Play</button>
+    </div>
+  </div>
+  <div id="controls">
+    <button data-key="ArrowLeft" data-code="37">◀ Left</button>
+    <button data-key=" " data-code="32">Shoot</button>
+    <button data-key="ArrowRight" data-code="39">Right ▶</button>
+  </div>
+
+  <!-- Runs main.py in the browser with Pyodide and pygame-ce. -->
+  <script type="module">
+    const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
+    const ASSETS = [
+      "1.png", "2.png", "3.png", "4.png", "5.png", "BD Students.png",
+      "alien_bullet.png", "bdbg1.png", "bullet.png",
+      "exp1.png", "exp2.png", "exp3.png", "exp4.png", "exp5.png",
+      "explosion.wav", "explosion2.wav", "laser.wav",
+    ];
+
+    const canvas = document.getElementById("canvas");
+    const overlay = document.getElementById("overlay");
+    const status = document.getElementById("status");
+    const play = document.getElementById("play");
+
+    async function fetchOk(path) {
+      const response = await fetch(path);
+      if (!response.ok) throw new Error(`Could not load ${path}`);
+      return response;
+    }
+
+    async function start() {
+      play.disabled = true;
+      status.textContent = "Loading the game. The first time takes a few seconds...";
+      const { loadPyodide } = await import(`${PYODIDE_URL}pyodide.mjs`);
+      const pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
+      pyodide.canvas.setCanvas2D(canvas);
+
+      pyodide.FS.mkdir("img");
+      const [code] = await Promise.all([
+        fetchOk("main.py").then((r) => r.text()),
+        pyodide.loadPackage("pygame-ce"),
+        ...ASSETS.map(async (name) => {
+          const data = await (await fetchOk(`img/${encodeURIComponent(name)}`)).arrayBuffer();
+          pyodide.FS.writeFile(`img/${name}`, new Uint8Array(data));
+        }),
+      ]);
+
+      overlay.hidden = true;
+      canvas.focus();
+      await pyodide.runPythonAsync(code);
+    }
+
+    play.addEventListener("click", () => {
+      start().catch((error) => {
+        console.error(error);
+        overlay.hidden = false;
+        play.disabled = false;
+        status.textContent = "The game could not start. Check your connection and try again.";
+      });
+    });
+
+    // On-screen buttons for phones: they press the same keys as a keyboard.
+    for (const button of document.querySelectorAll("#controls button")) {
+      const send = (type) => {
+        const code = Number(button.dataset.code);
+        window.dispatchEvent(new KeyboardEvent(type, {
+          key: button.dataset.key,
+          code: button.dataset.key === " " ? "Space" : button.dataset.key,
+          keyCode: code,
+          which: code,
+          bubbles: true,
+        }));
+      };
+      button.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        send("keydown");
+      });
+      for (const type of ["pointerup", "pointerleave", "pointercancel"]) {
+        button.addEventListener(type, () => send("keyup"));
+      }
+    }
+  </script>
+</body>
+</html>

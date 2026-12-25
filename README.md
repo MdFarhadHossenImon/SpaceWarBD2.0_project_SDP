@@ -11,6 +11,8 @@
 
 <img src="img/bdbg1.png" alt="Bangladesh 2.0 game background" width="720" />
 
+### 🚀 [Play in your browser](https://mdfarhadhossenimon.netlify.app/spacewar/)
+
 </div>
 
 ---
@@ -44,7 +46,7 @@ You fly the **"BD Students"** fighter jet at the bottom of the screen. Rows of e
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Python 3.8 or newer
+- Python 3.10 or newer
 
 ### Install and play
 
@@ -54,7 +56,7 @@ git clone https://github.com/MdFarhadHossenImon/SpaceWarBD2.0_project_SDP.git
 cd SpaceWarBD2.0_project_SDP
 
 # 2. Install Pygame
-pip install pygame
+pip install -r requirements.txt
 
 # 3. Run the game (from the project folder, so the img/ assets are found)
 python main.py
@@ -81,6 +83,8 @@ The main loop runs at 60 FPS: it shows the countdown, spawns enemy fire on a tim
 ```text
 SpaceWarBD2.0_project_SDP/
 ├── main.py               # Game code (all classes and the main loop)
+├── index.html            # Runs the game in the browser with Pyodide
+├── requirements.txt      # Python packages
 ├── img/
 │   ├── bdbg1.png         # Background
 │   ├── BD Students.png   # Player jet
